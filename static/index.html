@@ -16,20 +16,26 @@
         <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white shadow-md shadow-indigo-200">AI</div>
         <div>
           <h1 class="text-lg font-semibold tracking-tight text-slate-900">Human-in-the-Loop Agent</h1>
-          <p class="text-xs text-slate-500">Chat freely · ask “quiz me on …” to get tested</p>
+          <p class="text-xs text-slate-500">Chat freely · ask “quiz me on …” to trigger the quiz tool</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-sm">
-        <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-        thread
-        <span id="thread-label" class="font-mono font-medium text-slate-700"></span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs text-indigo-700">
+          <span class="font-mono font-medium">tool</span>
+          <span class="font-mono">generate_quiz</span>
+        </span>
+        <div class="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 shadow-sm">
+          <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+          thread
+          <span id="thread-label" class="font-mono font-medium text-slate-700"></span>
+        </div>
       </div>
     </header>
 
     <main id="chat" class="flex flex-1 flex-col gap-4 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/70 p-5 shadow-sm backdrop-blur">
       <div class="flex justify-start">
         <div class="max-w-[85%] rounded-2xl rounded-bl-md bg-white px-4 py-3 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200">
-          Hi! Ask me anything, or say <span class="font-medium text-indigo-600">“quiz me on …”</span> when you want a test.
+          Hi! Ask me anything, or say <span class="font-medium text-indigo-600">“quiz me on …”</span> to call the <span class="font-mono text-indigo-600">generate_quiz</span> tool.
         </div>
       </div>
     </main>
@@ -47,8 +53,11 @@
   <!-- Human-in-the-loop quiz popup -->
   <div id="quiz-panel" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
     <div class="w-full max-w-lg rounded-2xl border border-indigo-200 bg-white p-5 shadow-2xl">
-      <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-indigo-900">Your quiz</h2>
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-semibold text-indigo-900">Your quiz</h2>
+          <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700">generate_quiz tool</span>
+        </div>
         <span id="quiz-progress" class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-medium text-indigo-700"></span>
       </div>
 

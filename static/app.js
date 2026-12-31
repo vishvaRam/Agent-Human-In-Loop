@@ -16,6 +16,14 @@ threadLabel.textContent = threadId;
 
 let quizState = null;
 let streaming = false;
+let toolStatusEl = null;
+
+function clearToolStatus() {
+  if (toolStatusEl) {
+    toolStatusEl.remove();
+    toolStatusEl = null;
+  }
+}
 
 function renderMarkdown(text) {
   if (window.marked && window.DOMPurify) {
@@ -51,6 +59,80 @@ function addStatus(text) {
   chatEl.appendChild(el);
   chatEl.scrollTop = chatEl.scrollHeight;
   return el;
+}
+
+async function readSSE(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    pending += decoder.decode(value, { stream: true });
+
+    const events = pending.split("\n\n");
+    pending = events.pop() || "";
+
+    for (const raw of events) {
+      const line = raw.trim();
+      if (!line.startsWith("data:")) continue;
+      onEvent(JSON.parse(line.slice(5).trim()));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+}
+
+function createTokenStream(bubble) {
+  let buffer = "";
+  const pending = [];
+  let timer = null;
+  let doneResolve = null;
+
+  const render = () => {
+    bubble.innerHTML = renderMarkdown(buffer || "…");
+    chatEl.scrollTop = chatEl.scrollHeight;
+  };
+
+  const drain = () => {
+    if (timer) return;
+    const step = () => {
+      timer = null;
+      if (!pending.length) {
+        if (doneResolve) {
+          doneResolve();
+          doneResolve = null;
+        }
+        return;
+      }
+      buffer += pending.shift();
+      render();
+      timer = setTimeout(step, 12);
+    };
+    step();
+  };
+
+  return {
+    append(content) {
+      for (const chunk of content.match(/\S+\s*|\s+/g) || []) pending.push(chunk);
+      drain();
+    },
+    whenDone() {
+      if (!timer && !pending.length) return Promise.resolve();
+      return new Promise((resolve) => {
+        doneResolve = resolve;
+      });
+    },
+    cancel() {
+      clearTimeout(timer);
+      timer = null;
+      pending.length = 0;
+      if (doneResolve) {
+        doneResolve();
+        doneResolve = null;
+      }
+    },
+  };
 }
 
 // ---------- Quiz popup (one question at a time) ----------
@@ -175,41 +257,42 @@ quizNext.addEventListener("click", async () => {
   }));
 
   closeQuiz();
-  const statusEl = addStatus("Evaluating your answers…");
+  clearToolStatus();
+  toolStatusEl = addStatus("⚙️ Grading your answers…");
+  const bubble = makeBubble("…", "assistant");
+  const stream = createTokenStream(bubble);
 
   try {
-    const response = await fetch(`${API}/chat/quiz/submit`, {
+    const response = await fetch(`${API}/chat/quiz/submit/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ thread_id: threadId, answers }),
     });
-    statusEl.remove();
 
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
       const detail = await response.json().catch(() => ({ detail: response.statusText }));
       throw new Error(detail.detail || "Request failed");
     }
 
-    renderEvaluation(await response.json());
+    await readSSE(response, (payload) => {
+      if (payload.type === "status") {
+        clearToolStatus();
+        toolStatusEl = addStatus(`⚙️ ${payload.content}`);
+      } else if (payload.type === "token") {
+        clearToolStatus();
+        stream.append(payload.content);
+      } else if (payload.type === "error") {
+        clearToolStatus();
+        stream.append(`\n\n> Error: ${payload.detail}`);
+      }
+    });
+    await stream.whenDone();
   } catch (error) {
-    statusEl.remove();
-    makeBubble(`> Error: ${error.message}`, "assistant");
+    stream.cancel();
+    clearToolStatus();
+    bubble.innerHTML = renderMarkdown(`> Error: ${error.message}`);
   }
 });
-
-function renderEvaluation(evaluation) {
-  const lines = [`### Score: ${evaluation.score}/${evaluation.total}`, ""];
-  evaluation.items.forEach((item, index) => {
-    lines.push(`**${index + 1}. ${item.question}**`);
-    lines.push("");
-    lines.push(`- Your answer: ${item.chosen} — ${item.is_correct ? "✅ Correct" : `❌ Incorrect (correct: ${item.correct})`}`);
-    lines.push(`- Confidence: ${item.confidence}% — ${item.confidence_calibration}`);
-    lines.push(`- ${item.explanation}`);
-    lines.push("");
-  });
-  lines.push(`### Summary`, "", evaluation.summary);
-  makeBubble(lines.join("\n"), "assistant");
-}
 
 // ---------- Streaming chat ----------
 
@@ -237,42 +320,33 @@ async function sendStream(message) {
       throw new Error(detail.detail || "Request failed");
     }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let pending = "";
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += decoder.decode(value, { stream: true });
-
-      const events = pending.split("\n\n");
-      pending = events.pop() || "";
-
-      for (const raw of events) {
-        const line = raw.trim();
-        if (!line.startsWith("data:")) continue;
-        const payload = JSON.parse(line.slice(5).trim());
-
-        if (payload.type === "token") {
-          buffer += payload.content;
-          apply();
-        } else if (payload.type === "quiz") {
-          if (payload.answer) buffer = payload.answer;
-          apply();
-          if (payload.questions?.length) openQuiz(payload.questions);
-        } else if (payload.type === "done") {
-          buffer = payload.answer || buffer;
-          apply();
-        } else if (payload.type === "error") {
-          buffer += `\n\n> Error: ${payload.detail}`;
-          apply();
-        }
+    await readSSE(response, (payload) => {
+      if (payload.type === "tool") {
+        clearToolStatus();
+        toolStatusEl = addStatus(`⚙️ Agent called tool: ${payload.name}`);
+      } else if (payload.type === "token") {
+        buffer += payload.content;
+        apply();
+      } else if (payload.type === "quiz") {
+        clearToolStatus();
+        if (payload.answer) buffer = payload.answer;
+        apply();
+        if (payload.questions?.length) openQuiz(payload.questions);
+      } else if (payload.type === "done") {
+        clearToolStatus();
+        buffer = payload.answer || buffer;
+        apply();
+      } else if (payload.type === "error") {
+        clearToolStatus();
+        buffer += `\n\n> Error: ${payload.detail}`;
+        apply();
       }
-    }
+    });
   } catch (error) {
+    clearToolStatus();
     assistantBubble.innerHTML = renderMarkdown(`> Error: ${error.message}`);
   } finally {
+    clearToolStatus();
     streaming = false;
     sendButton.disabled = false;
   }

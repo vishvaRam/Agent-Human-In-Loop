@@ -10,7 +10,7 @@ class QuizQuestion(BaseModel):
 
 
 class QuizGenerate(BaseModel):
-    """Structured output of the quiz-generation node."""
+    """Structured output of the generate_quiz tool."""
 
     topic: str = Field(default="")
     questions: list[QuizQuestion]
