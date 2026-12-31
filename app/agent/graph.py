@@ -5,16 +5,26 @@ import json
 from collections.abc import AsyncIterator
 from typing import Annotated, Any, Literal, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, START, StateGraph
 from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command, interrupt
 
 from app.agent.llm import StructuredLLM, get_llm
-from app.agent.prompts import AGENT_SYSTEM_PROMPT, EVAL_SYSTEM_PROMPT, HANDOFF_SYSTEM_PROMPT
+from app.agent.prompts import (
+    AGENT_SYSTEM_PROMPT,
+    EVAL_SYSTEM_PROMPT,
+    HANDOFF_SYSTEM_PROMPT,
+)
 from app.agent.tools import TOOLS
 from app.core.config import get_settings
 from app.schemas.quiz import QuizEvaluation, QuizSubmitRequest
@@ -58,7 +68,11 @@ def after_tools(state: AgentState) -> Literal["human_quiz", "agent"]:
 def _quiz_tool_result(state: AgentState) -> dict[str, Any]:
     for message in reversed(state.get("messages") or []):
         if isinstance(message, ToolMessage) and message.name == "generate_quiz":
-            content = message.content if isinstance(message.content, str) else str(message.content)
+            content = (
+                message.content
+                if isinstance(message.content, str)
+                else str(message.content)
+            )
             return json.loads(content)
     raise RuntimeError("generate_quiz tool did not return a quiz.")
 
@@ -91,7 +105,9 @@ def _format_evaluation(evaluation: dict[str, Any]) -> str:
         lines.append(f"**{index}. {item['question']}**")
         lines.append("")
         lines.append(f"- Your answer: {item['chosen']} — {verdict}")
-        lines.append(f"- Confidence: {item['confidence']}% — {item['confidence_calibration']}")
+        lines.append(
+            f"- Confidence: {item['confidence']}% — {item['confidence_calibration']}"
+        )
         lines.append(f"- {item['explanation']}")
         lines.append("")
     lines.append("### Summary")
@@ -116,7 +132,9 @@ async def evaluate_quiz_node(state: AgentState) -> dict[str, Any]:
                 "question": entry["question"],
                 "choices": choices,
                 "selected_index": selected_index,
-                "selected": choices[selected_index] if selected_index < len(choices) else "",
+                "selected": choices[selected_index]
+                if selected_index < len(choices)
+                else "",
                 "correct": choices[correct_index] if correct_index is not None else "",
                 "correct_index": correct_index,
                 "is_correct": selected_index == correct_index,

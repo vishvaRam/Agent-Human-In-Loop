@@ -19,7 +19,11 @@ def history_text(messages: list[BaseMessage], limit: int = 12) -> str:
     lines = []
     for message in recent:
         role = "user" if isinstance(message, HumanMessage) else "assistant"
-        content = message.content if isinstance(message.content, str) else str(message.content)
+        content = (
+            message.content
+            if isinstance(message.content, str)
+            else str(message.content)
+        )
         lines.append(f"{role}: {content}")
     return "\n".join(lines) if lines else "(no prior conversation)"
 
@@ -30,7 +34,9 @@ def generate_quiz(
     state: Annotated[dict[str, Any], InjectedState],
     count: Annotated[
         int | None,
-        Field(description="Exact number of questions requested by the user; omit to use the default."),
+        Field(
+            description="Exact number of questions requested by the user; omit to use the default."
+        ),
     ] = None,
 ) -> str:
     """Create a multiple-choice quiz on a topic and hand it to the human.
